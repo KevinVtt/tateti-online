@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TATETI — Online</title>
+
+  <!-- SockJS + STOMP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+
+  <!-- Google Fonts: pixelada + display -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ── Variables ─────────────────────────────────────── */
+    :root {
+      --bg:       #050510;
+      --panel:    #0a0a1f;
+      --border:   #1a1a3a;
+      --neon-x:   #ff2d78;
+      --neon-o:   #00e5ff;
+      --neon-win: #ffe600;
+      --glow-x:   0 0 8px #ff2d78, 0 0 20px #ff2d7888;
+      --glow-o:   0 0 8px #00e5ff, 0 0 20px #00e5ff88;
+      --glow-y:   0 0 8px #ffe600, 0 0 24px #ffe60088;
+      --text:     #c8c8f0;
+      --dim:      #555580;
+      --font-px:  'Press Start 2P', monospace;
+      --font-mono:'Share Tech Mono', monospace;
+    }
+
+    /* ── Reset & base ──────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-x: hidden;
+    }
+
+    /* scanlines overlay */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.08) 2px,
+        rgba(0,0,0,0.08) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ── Header ────────────────────────────────────────── */
+    header {
+      width: 100%;
+      padding: 32px 24px 16px;
+      text-align: center;
+    }
+    .logo {
+      font-family: var(--font-px);
+      font-size: clamp(18px, 4vw, 36px);
+      letter-spacing: 8px;
+      color: #fff;
+      text-shadow: 0 0 10px #00e5ff, 0 0 30px #00e5ff88, 0 0 60px #00e5ff44;
+      animation: flicker 4s infinite;
+    }
+    .logo span { color: var(--neon-x); text-shadow: var(--glow-x); }
+    .subtitle {
+      font-size: 11px;
+      color: var(--dim);
+      margin-top: 8px;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+    }
+
+    @keyframes flicker {
+      0%,19%,21%,23%,25%,54%,56%,100% { opacity: 1; }
+      20%,24%,55% { opacity: 0.85; }
+    }
+
+    /* ── Layout principal ──────────────────────────────── */
+    main {
+      width: 100%;
+      max-width: 900px;
+      padding: 16px 24px 48px;
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 24px;
+    }
+
+    @media (max-width: 680px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    /* ── Panel lateral ─────────────────────────────────── */
+    aside {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 20px;
+      position: relative;
+    }
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--neon-x), var(--neon-o));
+    }
+
+    .card-title {
+      font-family: var(--font-px);
+      font-size: 9px;
+      color: var(--dim);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+
+    /* ── Inputs & Botones ──────────────────────────────── */
+    label {
+      display: block;
+      font-size: 11px;
+      color: var(--dim);
+      margin-bottom: 6px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      background: #0d0d22;
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      color: var(--neon-o);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+      letter-spacing: 2px;
+    }
+    input[type="text"]:focus {
+      border-color: var(--neon-o);
+      box-shadow: 0 0 0 2px rgba(0,229,255,.15);
+    }
+
+    button {
+      display: block;
+      width: 100%;
+      font-family: var(--font-px);
+      font-size: 9px;
+      letter-spacing: 2px;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 2px;
+      cursor: pointer;
+      text-transform: uppercase;
+      transition: all .15s;
+      position: relative;
+      overflow: hidden;
+    }
+    button::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: white;
+      opacity: 0;
+      transition: opacity .15s;
+    }
+    button:active::after { opacity: 0.08; }
+
+    .btn-primary {
+      background: var(--neon-x);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(255,45,120,.4);
+    }
+    .btn-primary:hover {
+      box-shadow: 0 0 20px rgba(255,45,120,.7);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: transparent;
+      color: var(--neon-o);
+      border: 1px solid var(--neon-o);
+      box-shadow: 0 0 8px rgba(0,229,255,.2);
+      margin-top: 8px;
+    }
+    .btn-secondary:hover {
+      background: rgba(0,229,255,.07);
+      box-shadow: 0 0 16px rgba(0,229,255,.4);
+    }
+
+    button:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+      transform: none !important;
+      box-shadow: none !important;
+    }
+
+    /* ── Estado de conexión ────────────────────────────── */
+    .conn-status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+    }
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--dim);
+      flex-shrink: 0;
+    }
+    .dot.connected { background: #00ff88; box-shadow: 0 0 6px #00ff88; animation: pulse 2s infinite; }
+    .dot.disconnected { background: var(--neon-x); }
+
+    @keyframes pulse {
+      0%,100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    /* ── Info de sala ──────────────────────────────────── */
+    .sala-info { font-size: 12px; line-height: 1.8; }
+    .sala-codigo {
+      font-family: var(--font-px);
+      font-size: 14px;
+      color: var(--neon-o);
+      text-shadow: var(--glow-o);
+      letter-spacing: 4px;
+      margin: 8px 0;
+    }
+    .jugador-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 2px;
+      margin: 2px 0;
+    }
+    .tag-x { background: rgba(255,45,120,.15); color: var(--neon-x); border: 1px solid rgba(255,45,120,.3); }
+    .tag-o { background: rgba(0,229,255,.15); color: var(--neon-o); border: 1px solid rgba(0,229,255,.3); }
+
+    /* ── Log de mensajes ───────────────────────────────── */
+    #log {
+      height: 120px;
+      overflow-y: auto;
+      font-size: 11px;
+      color: var(--dim);
+      line-height: 1.7;
+      padding-right: 4px;
+    }
+    #log::-webkit-scrollbar { width: 4px; }
+    #log::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .log-entry { padding: 2px 0; border-bottom: 1px solid var(--border); }
+    .log-entry.ok { color: #00ff88; }
+    .log-entry.err { color: var(--neon-x); }
+    .log-entry.info { color: var(--neon-o); }
+
+    /* ── Área de juego ─────────────────────────────────── */
+    .game-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+    }
+
+    /* ── Turno indicator ───────────────────────────────── */
+    #turno-display {
+      font-family: var(--font-px);
+      font-size: 10px;
+      letter-spacing: 3px;
+      text-align: center;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all .3s;
+    }
+    #turno-display.turno-x { color: var(--neon-x); text-shadow: var(--glow-x); }
+    #turno-display.turno-o { color: var(--neon-o); text-shadow: var(--glow-o); }
+    #turno-display.ganador { color: var(--neon-win); text-shadow: var(--glow-y); animation: winner-pulse 1s infinite; }
+
+    @keyframes winner-pulse {
+      0%,100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+
+    /* ── Tablero 3×3 ───────────────────────────────────── */
+    #tablero {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      width: min(320px, 90vw);
+    }
+
+    .celda {
+      aspect-ratio: 1;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-px);
+      font-size: clamp(28px, 8vw, 48px);
+      transition: background .15s, box-shadow .15s, transform .1s;
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+    }
+    .celda:hover:not(.ocupada):not(.bloqueada) {
+      background: #0f0f28;
+      border-color: #333355;
+      transform: scale(1.03);
+    }
+    .celda:active:not(.ocupada):not(.bloqueada) { transform: scale(0.97); }
+
+    .celda.X {
+      color: var(--neon-x);
+      text-shadow: var(--glow-x);
+      border-color: rgba(255,45,120,.35);
+      background: rgba(255,45,120,.05);
+      animation: pop .2s cubic-bezier(.36,.07,.19,.97);
+    }
+    .celda.O {
+      color: var(--neon-o);
+      text-shadow: var(--glow-o);
+      border-color: rgba(0,229,255,.35);
+      background: rgba(0,229,255,.05);
+      animation: pop .2s cubic-bezier(.36,.07,.19,.97);
+    }
+    .celda.ocupada, .celda.bloqueada { cursor: default; }
+
+    .celda.ganadora {
+      animation: win-cell .4s ease forwards;
+      border-color: var(--neon-win) !important;
+      background: rgba(255,230,0,.1) !important;
+    }
+
+    @keyframes pop {
+      0% { transform: scale(0.7); opacity: .5; }
+      70% { transform: scale(1.1); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes win-cell {
+      0% { box-shadow: none; }
+      100% { box-shadow: 0 0 16px var(--neon-win), inset 0 0 12px rgba(255,230,0,.15); }
+    }
+
+    /* ── Botón reiniciar ───────────────────────────────── */
+    #btn-reiniciar {
+      width: auto;
+      padding: 12px 32px;
+      display: none;
+    }
+
+    /* ── Separador ─────────────────────────────────────── */
+    .divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border), transparent);
+      margin: 4px 0;
+    }
+
+    /* ── My symbol badge ───────────────────────────────── */
+    #mi-simbolo-badge {
+      font-family: var(--font-px);
+      font-size: 10px;
+      letter-spacing: 2px;
+      padding: 6px 12px;
+      border-radius: 2px;
+      display: none;
+    }
+    #mi-simbolo-badge.X { color: var(--neon-x); border: 1px solid rgba(255,45,120,.4); background: rgba(255,45,120,.08); }
+    #mi-simbolo-badge.O { color: var(--neon-o); border: 1px solid rgba(0,229,255,.4); background: rgba(0,229,255,.08); }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">TA<span>TE</span>TI</div>
+    <div class="subtitle">multiplayer • websocket • realtime</div>
+  </header>
+
+  <main>
+    <!-- ── Sidebar ───────────────────────────────────── -->
+    <aside>
+
+      <!-- Conexión -->
+      <div class="card">
+        <div class="card-title">Conexión</div>
+        <label>Tu nombre</label>
+        <input type="text" id="input-jugador" placeholder="jugador123" maxlength="20" />
+        <button class="btn-primary" id="btn-conectar">Conectar</button>
+        <div class="divider" style="margin-top:16px"></div>
+        <div class="conn-status" style="margin-top:12px">
+          <div class="dot disconnected" id="dot"></div>
+          <span id="conn-label">Desconectado</span>
+        </div>
+      </div>
+
+      <!-- Sala -->
+      <div class="card">
+        <div class="card-title">Sala</div>
+        <button class="btn-primary" id="btn-crear" disabled>✦ Crear sala</button>
+        <div class="divider" style="margin:12px 0"></div>
+        <label>Código de sala</label>
+        <input type="text" id="input-sala" placeholder="ABC123" maxlength="6" style="text-transform:uppercase;letter-spacing:6px" />
+        <button class="btn-secondary" id="btn-unirse" disabled>→ Unirse</button>
+      </div>
+
+      <!-- Info sala activa -->
+      <div class="card" id="card-sala-info" style="display:none">
+        <div class="card-title">Sala activa</div>
+        <div class="sala-info">
+          <div style="color:var(--dim);font-size:11px">Código:</div>
+          <div class="sala-codigo" id="display-codigo">—</div>
+          <div style="margin-top:8px;font-size:11px;color:var(--dim)">Jugadores:</div>
+          <div id="display-jugadores" style="margin-top:4px"></div>
+        </div>
+      </div>
+
+      <!-- Log -->
+      <div class="card">
+        <div class="card-title">Log</div>
+        <div id="log"></div>
+      </div>
+
+    </aside>
+
+    <!-- ── Game area ─────────────────────────────────── -->
+    <div class="game-area">
+
+      <div id="mi-simbolo-badge"></div>
+      <div id="turno-display">— Conectate para jugar —</div>
+
+      <div id="tablero">
+        <!-- 9 celdas generadas por JS -->
+      </div>
+
+      <button class="btn-primary" id="btn-reiniciar" style="display:none">↺ Nueva partida</button>
+
+    </div>
+  </main>
+
+  <script>
+  // ════════════════════════════════════════════════════════
+  //  CONFIGURACIÓN
+  // ════════════════════════════════════════════════════════
+  const BACKEND_URL = 'http://localhost:8080/tateti';
+
+  // ════════════════════════════════════════════════════════
+  //  ESTADO LOCAL
+  // ════════════════════════════════════════════════════════
+  let stompClient = null;
+  let jugadorId   = null;
+  let codigoSala  = null;
+  let miSimbolo   = null;   // 'X' o 'O'
+  let juegoActivo = false;
+
+  // ════════════════════════════════════════════════════════
+  //  REFERENCIAS DOM
+  // ════════════════════════════════════════════════════════
+  const inputJugador  = document.getElementById('input-jugador');
+  const inputSala     = document.getElementById('input-sala');
+  const btnConectar   = document.getElementById('btn-conectar');
+  const btnCrear      = document.getElementById('btn-crear');
+  const btnUnirse     = document.getElementById('btn-unirse');
+  const btnReiniciar  = document.getElementById('btn-reiniciar');
+  const dot           = document.getElementById('dot');
+  const connLabel     = document.getElementById('conn-label');
+  const turnoDisplay  = document.getElementById('turno-display');
+  const tableroEl     = document.getElementById('tablero');
+  const cardSalaInfo  = document.getElementById('card-sala-info');
+  const displayCodigo = document.getElementById('display-codigo');
+  const displayJugadores = document.getElementById('display-jugadores');
+  const miSimboloBadge = document.getElementById('mi-simbolo-badge');
+  const logEl         = document.getElementById('log');
+
+  // ════════════════════════════════════════════════════════
+  //  INIT TABLERO
+  // ════════════════════════════════════════════════════════
+  function initTablero() {
+    tableroEl.innerHTML = '';
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        const celda = document.createElement('div');
+        celda.className = 'celda bloqueada';
+        celda.dataset.fila = i;
+        celda.dataset.col  = j;
+        celda.addEventListener('click', onCeldaClick);
+        tableroEl.appendChild(celda);
+      }
+    }
+  }
+  initTablero();
+
+  // ════════════════════════════════════════════════════════
+  //  WEBSOCKET / STOMP
+  // ════════════════════════════════════════════════════════
+  function conectar() {
+    const nombre = inputJugador.value.trim();
+    if (!nombre) { log('Ingresá un nombre', 'err'); return; }
+    jugadorId = nombre;
+
+    const socket = new SockJS(BACKEND_URL);
+    stompClient = Stomp.over(socket);
+    stompClient.debug = null; // silenciar logs internos
+
+    stompClient.connect({}, onConnected, onError);
+    log('Conectando...', 'info');
+  }
+
+  function onConnected() {
+    dot.className = 'dot connected';
+    connLabel.textContent = jugadorId;
+    btnConectar.disabled = true;
+    inputJugador.disabled = true;
+    btnCrear.disabled  = false;
+    btnUnirse.disabled = false;
+    turnoDisplay.textContent = 'Conectado. Creá o unite a una sala.';
+    log('Conectado como ' + jugadorId, 'ok');
+  }
+
+  function onError() {
+    dot.className = 'dot disconnected';
+    connLabel.textContent = 'Error de conexión';
+    log('No se pudo conectar al servidor', 'err');
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  SUSCRIPCIÓN A LA SALA
+  // ════════════════════════════════════════════════════════
+  function suscribirSala(codigo) {
+    stompClient.subscribe('/topic/sala/' + codigo, (msg) => {
+      const estado = JSON.parse(msg.body);
+      onEstadoRecibido(estado);
+    });
+    log('Suscripto a sala ' + codigo, 'info');
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  ACCIONES
+  // ════════════════════════════════════════════════════════
+  function crearSala() {
+    stompClient.send('/app/crear', {}, JSON.stringify({ jugadorId }));
+    // la respuesta llegará por /topic/sala/{codigo} — necesitamos suscribirnos ANTES
+    // Pero no tenemos el código aún; suscribimos en onEstadoRecibido cuando llegue la primera respuesta
+    // HACK: creamos un sub temporal a un topic de usuario si quisiéramos.
+    // En este caso simple, hacemos que el servidor use un topic predecible.
+    // Alternativa simple: suscribirse al topic de broadcast personal.
+    // Por ahora, esperamos onEstadoRecibido y nos resuscribimos.
+    log('Creando sala...', 'info');
+
+    // Para poder recibir la respuesta antes de conocer el código,
+    // suscribimos a un canal temporal por jugadorId
+    stompClient.subscribe('/topic/jugador/' + jugadorId, (msg) => {
+      // Este canal no lo usaremos, el servidor no lo implementa aún.
+    });
+
+    // Workaround: el server hará broadcast al /topic/sala/CODIGO
+    // pero no sabemos el código aún. Necesitamos que el servidor
+    // también notifique al creador por otro canal.
+    // Implementamos esto con un canal adicional /topic/init/{jugadorId}
+    stompClient.subscribe('/topic/init/' + jugadorId, (msg) => {
+      const estado = JSON.parse(msg.body);
+      if (estado.codigoSala) {
+        codigoSala = estado.codigoSala;
+        suscribirSala(codigoSala);
+        onEstadoRecibido(estado);
+      }
+    });
+  }
+
+  function unirseASala() {
+    const codigo = inputSala.value.trim().toUpperCase();
+    if (!codigo) { log('Ingresá el código de sala', 'err'); return; }
+    codigoSala = codigo;
+    suscribirSala(codigo);
+    stompClient.send('/app/unirse', {}, JSON.stringify({ codigoSala: codigo, jugadorId }));
+    log('Uniéndose a sala ' + codigo + '...', 'info');
+  }
+
+  function onCeldaClick(e) {
+    if (!juegoActivo || !codigoSala) return;
+    const celda = e.currentTarget;
+    if (celda.classList.contains('ocupada') || celda.classList.contains('bloqueada')) return;
+
+    const fila = parseInt(celda.dataset.fila);
+    const col  = parseInt(celda.dataset.col);
+
+    stompClient.send('/app/mover', {}, JSON.stringify({
+      codigoSala, fila, col, jugadorId
+    }));
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  RENDER ESTADO
+  // ════════════════════════════════════════════════════════
+  function onEstadoRecibido(estado) {
+    if (!estado.exitoso && !estado.tablero) {
+      log(estado.mensaje, 'err');
+      return;
+    }
+
+    log(estado.mensaje, estado.exitoso ? 'ok' : 'err');
+
+    // Actualizar info de sala
+    if (estado.codigoSala) {
+      codigoSala = estado.codigoSala;
+      cardSalaInfo.style.display = 'block';
+      displayCodigo.textContent  = estado.codigoSala;
+    }
+
+    // Mi símbolo
+    if (estado.jugadorX === jugadorId) {
+      miSimbolo = 'X';
+    } else if (estado.jugadorO === jugadorId) {
+      miSimbolo = 'O';
+    }
+
+    if (miSimbolo) {
+      miSimboloBadge.style.display = 'block';
+      miSimboloBadge.className = miSimbolo;
+      miSimboloBadge.textContent = 'Sos el jugador ' + miSimbolo;
+    }
+
+    // Jugadores en sala
+    let jugadoresHtml = '';
+    if (estado.jugadorX) jugadoresHtml += `<div class="jugador-tag tag-x">✕ ${estado.jugadorX}</div>`;
+    if (estado.jugadorO) jugadoresHtml += `<div class="jugador-tag tag-o">○ ${estado.jugadorO}</div>`;
+    else                 jugadoresHtml += `<div class="jugador-tag" style="color:var(--dim);border:1px dashed var(--border)">Esperando...</div>`;
+    displayJugadores.innerHTML = jugadoresHtml;
+
+    // Render tablero
+    if (estado.tablero) {
+      renderTablero(estado);
+    }
+
+    // Estado del juego
+    if (estado.estado === 'ESPERANDO') {
+      turnoDisplay.className = '';
+      turnoDisplay.textContent = 'Esperando oponente...';
+      juegoActivo = false;
+      bloquearTablero(true);
+    } else if (estado.estado === 'EN_CURSO') {
+      juegoActivo = true;
+      btnReiniciar.style.display = 'none';
+      const esMiTurno = estado.turnoJugadorId === jugadorId;
+      if (esMiTurno) {
+        turnoDisplay.className = 'turno-' + miSimbolo?.toLowerCase();
+        turnoDisplay.textContent = '▶ TU TURNO — ' + miSimbolo;
+        bloquearTablero(false);
+      } else {
+        turnoDisplay.className = 'turno-' + (estado.turnoSimbolo === 'X' ? 'x' : 'o');
+        turnoDisplay.textContent = 'Turno de ' + estado.turnoJugadorId;
+        bloquearTablero(true);
+      }
+    } else if (estado.estado === 'TERMINADA') {
+      juegoActivo = false;
+      bloquearTablero(true);
+      btnReiniciar.style.display = 'block';
+      if (estado.ganador) {
+        if (estado.ganador === jugadorId) {
+          turnoDisplay.className = 'ganador';
+          turnoDisplay.textContent = '🏆 ¡GANASTE!';
+        } else {
+          turnoDisplay.className = 'ganador';
+          turnoDisplay.textContent = '💀 ' + estado.ganador + ' GANÓ';
+        }
+      } else {
+        turnoDisplay.className = 'ganador';
+        turnoDisplay.textContent = '🤝 EMPATE';
+      }
+    }
+  }
+
+  function renderTablero(estado) {
+    const celdas = tableroEl.querySelectorAll('.celda');
+    celdas.forEach(celda => {
+      const i = parseInt(celda.dataset.fila);
+      const j = parseInt(celda.dataset.col);
+      const valor = estado.tablero[i][j];
+
+      if (valor !== '-') {
+        celda.textContent = valor === 'X' ? '✕' : '○';
+        celda.className = 'celda ocupada ' + valor;
+      } else {
+        celda.textContent = '';
+        celda.className = 'celda';
+      }
+    });
+  }
+
+  function bloquearTablero(bloquear) {
+    tableroEl.querySelectorAll('.celda').forEach(c => {
+      if (bloquear) {
+        if (!c.classList.contains('ocupada')) c.classList.add('bloqueada');
+      } else {
+        c.classList.remove('bloqueada');
+      }
+    });
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  LOG
+  // ════════════════════════════════════════════════════════
+  function log(msg, tipo = '') {
+    const entry = document.createElement('div');
+    entry.className = 'log-entry ' + tipo;
+    const time = new Date().toLocaleTimeString('es-AR', { hour12: false });
+    entry.textContent = '[' + time + '] ' + msg;
+    logEl.prepend(entry);
+  }
+
+  // ════════════════════════════════════════════════════════
+  //  EVENTOS
+  // ════════════════════════════════════════════════════════
+  btnConectar.addEventListener('click', conectar);
+  inputJugador.addEventListener('keydown', e => { if (e.key === 'Enter') conectar(); });
+
+  btnCrear.addEventListener('click', crearSala);
+  btnUnirse.addEventListener('click', unirseASala);
+  inputSala.addEventListener('keydown', e => { if (e.key === 'Enter') unirseASala(); });
+  inputSala.addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); });
+
+  btnReiniciar.addEventListener('click', () => {
+    // Reiniciar UI local para crear/unirse de nuevo
+    codigoSala = null;
+    miSimbolo  = null;
+    juegoActivo = false;
+    cardSalaInfo.style.display = 'none';
+    miSimboloBadge.style.display = 'none';
+    btnReiniciar.style.display = 'none';
+    turnoDisplay.className = '';
+    turnoDisplay.textContent = 'Creá o unite a una sala nueva';
+    initTablero();
+    log('Tablero reiniciado. Creá una sala nueva.', 'info');
+  });
+
+  // Input nombre: Enter conecta
+  inputJugador.focus();
+  </script>
+
+</body>
+</html>
